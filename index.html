@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>235 E 42nd St — Pfizer Building Structural Model</title>
+<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>
+<style>
+  body { margin:0; font-family:system-ui; background:#14161a; color:#eee; display:flex; flex-direction:column; height:100vh; }
+  header { padding:10px 16px; background:#1e2126; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  button { background:#2d323a; color:#eee; border:1px solid #444; border-radius:6px; padding:6px 14px; cursor:pointer; }
+  button.active { background:#0a5cc2; border-color:#0a5cc2; }
+  model-viewer { flex:1; width:100%; }
+  .legend { padding:8px 16px; background:#1a1d21; font-size:13px; display:flex; gap:18px; flex-wrap:wrap; }
+  .sw { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
+  #steppanel { display:none; padding:10px 16px; background:#1e2126; border-top:1px solid #333; }
+  #stepbtns { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+  #stepbtns button { padding:4px 10px; font-size:13px; }
+  #steptitle { font-weight:700; font-size:16px; color:#f2cc14; }
+  #steptext { font-size:13.5px; color:#c8ccd2; margin-top:3px; }
+  #bar { height:4px; background:#333; border-radius:2px; margin-top:8px; }
+  #fill { height:100%; width:0; background:#0a5cc2; border-radius:2px; }
+</style>
+</head>
+<body>
+<header>
+  <strong>235 E 42nd St — Pfizer Building</strong>
+  <button id="b1" class="active" onclick="load('damage')">Damage model</button>
+  <button id="b2" onclick="load('remediation')">Remediation (step-by-step)</button>
+  <button id="pp" style="display:none" onclick="toggle()">⏸ Pause</button>
+</header>
+<model-viewer id="mv" src="pfizer_235e42_damage.glb" camera-controls autoplay
+  shadow-intensity="1" exposure="1.1" camera-orbit="200deg 72deg 320m"
+  min-camera-orbit="auto auto 40m" max-camera-orbit="auto auto 700m"></model-viewer>
+<div id="steppanel">
+  <div id="stepbtns"></div>
+  <div id="steptitle"></div>
+  <div id="steptext"></div>
+  <div id="bar"><div id="fill"></div></div>
+</div>
+<div class="legend">
+  <span><span class="sw" style="background:#d31410"></span>Buckled columns (21st fl)</span>
+  <span><span class="sw" style="background:#eb731a"></span>Sagging slabs (fl 21–26)</span>
+  <span><span class="sw" style="background:rgba(255,26,13,.35)"></span>Hazard zone</span>
+  <span><span class="sw" style="background:#0dc0f2"></span>Sensors</span>
+  <span><span class="sw" style="background:#f2cc14"></span>Shoring</span>
+  <span><span class="sw" style="background:#1abf33"></span>New columns</span>
+</div>
+<script>
+const STEPS = [
+  {t0:0,  t1:8,  title:"Step 1 — Assess & monitor",
+   text:"Structural engineers survey the damage. Tilt and vibration sensors (cyan) are installed on floors 20–26. A street-level frozen zone keeps the public clear while movement is characterized."},
+  {t0:8,  t1:16, title:"Step 2 — Erect emergency shoring",
+   text:"Shoring posts and emergency truss X-braces (yellow) are installed on floors 18–21, flanking the two buckled columns on the north (43rd St) side, creating an alternate load path that arrests further movement."},
+  {t0:16, t1:24, title:"Step 3 — Hydraulic re-leveling",
+   text:"Hydraulic jacks in the shoring slowly push the sagging floors 21–26 back toward level in small, monitored increments under staged loading."},
+  {t0:24, t1:32, title:"Step 4 — Remove buckled columns",
+   text:"With load fully transferred to the shoring, the two failed wide-flange column segments (red) are cut out and removed."},
+  {t0:32, t1:40, title:"Step 5 — Install replacement columns",
+   text:"New W-section columns (green) are spliced in with full-penetration welds. Connections receive ultrasonic inspection before any load is transferred back."},
+  {t0:40, t1:48, title:"Step 6 — Verify & clear",
+   text:"Instrumentation confirms stability over a monitoring period. Shoring is de-tensioned, the DOB signs off, and the hazard/frozen zone is lifted."},
+];
+const mv = document.getElementById('mv');
+const panel = document.getElementById('steppanel');
+const btns = document.getElementById('stepbtns');
+let mode = 'damage';
+
+STEPS.forEach((s,i)=>{
+  const b = document.createElement('button');
+  b.textContent = 'Step '+(i+1);
+  b.onclick = ()=>{ mv.currentTime = s.t0 + 0.01; mv.play(); setPP(true); };
+  btns.appendChild(b);
+});
+
+function load(w){
+  mode = w;
+  mv.src = 'pfizer_235e42_' + w + '.glb';
+  document.getElementById('b1').classList.toggle('active', w==='damage');
+  document.getElementById('b2').classList.toggle('active', w==='remediation');
+  panel.style.display = w==='remediation' ? 'block' : 'none';
+  document.getElementById('pp').style.display = w==='remediation' ? 'inline-block' : 'none';
+  if (w==='remediation'){ mv.currentTime = 0; mv.play(); setPP(true); }
+}
+function setPP(playing){ document.getElementById('pp').textContent = playing ? '⏸ Pause' : '▶ Play'; }
+function toggle(){
+  if (mv.paused){ mv.play(); setPP(true); } else { mv.pause(); setPP(false); }
+}
+setInterval(()=>{
+  if (mode!=='remediation') return;
+  const t = mv.currentTime % 48;
+  const s = STEPS.find(s=>t>=s.t0 && t<s.t1) || STEPS[STEPS.length-1];
+  const i = STEPS.indexOf(s);
+  document.getElementById('steptitle').textContent = s.title;
+  document.getElementById('steptext').textContent = s.text;
+  document.getElementById('fill').style.width = (100*(t-s.t0)/(s.t1-s.t0)).toFixed(1)+'%';
+  [...btns.children].forEach((b,j)=>b.classList.toggle('active', j===i));
+}, 200);
+</script>
+</body>
+</html>
