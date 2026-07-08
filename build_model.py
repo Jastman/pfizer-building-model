@@ -1,15 +1,16 @@
 """
 235 East 42nd Street (Pfizer Building) - structural massing model.
 
-Massing per public record (Wikipedia / CTBUH / NYT 1959):
+Massing per public record (Wikipedia / CTBUH / NYT 1959 + 2024-2026 coverage):
   - 33 stories, 409 ft (124.7 m) high  -> ~3.78 m floor-to-floor
   - NW corner of Second Ave & E 42nd St
   - Frontage: 225 ft (68.6 m) on 42nd St (south), 125 ft (38.1 m) on 43rd St (north)
-    -> L-shaped lot, NW corner of lot not built (north wing sits on east side)
+    -> tapered through-block footprint (trapezoid), east face on Second Ave
   - Setbacks on the 42nd St facade at the 11th and 15th stories
   - Glass-and-aluminum International Style curtain wall
 Incident 2026-07-07: two wide-flange columns buckled at the 21st floor,
-sagging floors 21-26, facade brick loss.
+sagging floors 21-26, facade brick loss. Public reporting gives "north side"
+but not an exact bay gridline; column bay is modeled as a probable location.
 
 Outputs:
   pfizer_235e42_damage.glb       - static, failure zone highlighted
@@ -25,30 +26,50 @@ from pygltflib import Image as GLTFImage
 # ---------------- dimensions (meters, glTF Y-up; +X east, +Z south) ----------
 FT = 0.3048
 NFLOORS = 33
-H = 409*FT                       # 124.7
-FH = H / NFLOORS                 # 3.78
-LOT_W = 225*FT                   # 68.6  E-W
-LOT_D = 197*FT                   # 60.0  N-S (full block depth)
-WING_W = 125*FT                  # 38.1  43rd St frontage (east side)
-X0, X1 = -LOT_W/2, LOT_W/2
-ZS, ZN = LOT_D/2, -LOT_D/2       # south (42nd St) = +Z
-WING_X0 = X1 - WING_W            # west edge of north wing
-Z_SPLIT = -2.0                   # south block / north wing boundary
+H = 409 * FT                      # CTBUH / Wikipedia
+FH = H / NFLOORS
+
+# 235 E 42nd geometry from reported dimensions:
+# - 225 ft frontage on 42nd (south), 125 ft frontage on 43rd (north)
+# - 823,623 sf across 33 stories -> ~24,958 sf average floor plate
+# Treat plan as a through-block tapered trapezoid (not L-shape).
+SOUTH_W = 225 * FT
+NORTH_W = 125 * FT
+AVG_FLOOR_AREA_FT2 = 823623 / 33
+DEPTH_FT = (2 * AVG_FLOOR_AREA_FT2) / (225 + 125)  # trapezoid area inversion
+LOT_D = DEPTH_FT * FT
+
+# East facade lines up on Second Avenue; west edge tapers toward the north.
+XE = SOUTH_W / 2
+XW_S = -SOUTH_W / 2
+XW_N = XE - NORTH_W
+X0, X1 = XW_S, XE
+ZS, ZN = LOT_D / 2, -LOT_D / 2
 
 SLAB_T = 0.32
 COL_S = 0.55
 BAY = 6.0
 
-# tiers: (first_level, last_level_exclusive, south_extent_z)
-SB1_LV, SB2_LV = 10, 14          # setbacks AT 11th and 15th stories
-TIER_ZS = {0: ZS, 1: ZS-8.0, 2: ZS-16.0}
+# tiers: setbacks on the 42nd Street (south) facade at stories 11 and 15.
+SB1_LV, SB2_LV = 10, 14
+SETBACK_S = {0: 0.0, 1: 2.4, 2: 4.9}  # meters recessed from 42nd facade
 def tier_of(lv): return 0 if lv < SB1_LV else (1 if lv < SB2_LV else 2)
-def footprint(lv):
-    """list of (cx, cz, sx, sz) boxes for this level's slab"""
-    zs = TIER_ZS[tier_of(lv)]
-    south = ((X0+X1)/2, (Z_SPLIT+zs)/2, LOT_W, zs-Z_SPLIT)
-    wing  = ((WING_X0+X1)/2, (ZN+Z_SPLIT)/2, WING_W, Z_SPLIT-ZN)
-    return [south, wing]
+def south_z(lv): return ZS - SETBACK_S[tier_of(lv)]
+def west_x_at(z):
+    t = (z - ZN) / (ZS - ZN)
+    return XW_N + t * (XW_S - XW_N)
+def footprint_strips(lv, n=22):
+    """Approximate tapered trapezoid slab with z-strips: (cx, cz, sx, sz)."""
+    zs = south_z(lv)
+    dz = (zs - ZN) / n
+    strips = []
+    for i in range(n):
+        z0 = ZN + i * dz
+        z1 = z0 + dz
+        zc = (z0 + z1) / 2
+        xw = west_x_at(zc)
+        strips.append(((xw + XE) / 2, zc, XE - xw, dz * 1.02))
+    return strips
 
 FAIL_LO, FAIL_HI = 20, 26        # sagging slab levels (floors 21-26)
 BUCKLE_LV = 20                   # 21st floor column segment
@@ -105,6 +126,9 @@ MATS = dict(
 def quat_z(deg):
     a = math.radians(deg)/2
     return [0,0,math.sin(a),math.cos(a)]
+def quat_y(deg):
+    a = math.radians(deg) / 2
+    return [0, math.sin(a), 0, math.cos(a)]
 
 class Builder:
     def __init__(self):
@@ -155,8 +179,8 @@ Q_FLAT = [0, 0.70710678, 0.70710678, 0]
 
 def add_streets(b):
     sw = 14.0   # street width
-    b.box("St_42nd","asphalt", 0, ZS+3+sw/2, 0.02, LOT_W+44, 0.05, sw)
-    b.box("St_43rd","asphalt", 0, ZN-3-sw/2, 0.02, LOT_W+44, 0.05, sw)
+    b.box("St_42nd","asphalt", 0, ZS+3+sw/2, 0.02, SOUTH_W+44, 0.05, sw)
+    b.box("St_43rd","asphalt", 0, ZN-3-sw/2, 0.02, SOUTH_W+44, 0.05, sw)
     b.box("Av_2nd","asphalt",  X1+3+sw/2, 0, 0.02, sw, 0.05, LOT_D+44)
     b.banner("Lbl_42nd", render_label("E 42ND ST"), 0, 0.3, ZS+3+sw/2, 42, 7.9, rot=Q_FLAT)
     b.banner("Lbl_43rd", render_label("E 43RD ST"), 0, 0.3, ZN-3-sw/2, 42, 7.9, rot=Q_FLAT)
@@ -167,41 +191,43 @@ def add_streets(b):
 
 # ---------------- building assembly ----------------
 def perimeter_cols(lv):
-    """column (x,z) positions along this level's tier footprint perimeter"""
-    zs = TIER_ZS[tier_of(lv)]
+    """Column (x,z) positions along tapered trapezoid perimeter."""
+    zs = south_z(lv)
     pts = set()
     def line(x0,z0,x1,z1):
         L = math.hypot(x1-x0, z1-z0); n = max(1, round(L/BAY))
         for i in range(n+1):
             pts.add((round(x0+(x1-x0)*i/n,2), round(z0+(z1-z0)*i/n,2)))
-    m = COL_S  # inset
-    # L-shape outline: south block + east wing
-    line(X0+m, zs-m, X1-m, zs-m)              # south face (42nd St)
-    line(X1-m, zs-m, X1-m, ZN+m)              # east face (Second Ave)
-    line(X1-m, ZN+m, WING_X0+m, ZN+m)         # north face (43rd St)
-    line(WING_X0+m, ZN+m, WING_X0+m, Z_SPLIT) # wing west face
-    line(WING_X0+m, Z_SPLIT, X0+m, Z_SPLIT)   # re-entrant north face of south block
-    line(X0+m, Z_SPLIT, X0+m, zs-m)           # west face
+    m = COL_S  # light inset
+    xw_s = west_x_at(zs)
+    xw_n = west_x_at(ZN)
+    line(xw_s + m, zs - m, XE - m, zs - m)    # south face (42nd)
+    line(XE - m, zs - m, XE - m, ZN + m)      # east face (2nd Ave)
+    line(XE - m, ZN + m, xw_n + m, ZN + m)    # north face (43rd)
+    line(xw_n + m, ZN + m, xw_s + m, zs - m)  # west tapered face
     return sorted(pts)
 
-# two buckled columns: NORTH face ("the north side of that building is
-# crumbling" - Steamfitters rep, CBS 7/7/26), 43rd St side, at 21st floor.
-# Snap to actual generated column positions (two adjacent mid-wing columns).
-_north_cols = sorted(p for p in perimeter_cols(20) if p[1] < ZN + COL_S + 0.5)
-_mid = len(_north_cols)//2
-BUCKLED_XZ = [_north_cols[_mid-1], _north_cols[_mid]]
-print("buckled columns at:", BUCKLED_XZ)
+# Two buckled columns (public evidence): north facade near a localized section.
+# Source language identifies "north side" but not exact gridline, so anchor
+# to two adjacent north-face bays toward the northeast quadrant.
+_north_cols = sorted(
+    [p for p in perimeter_cols(BUCKLE_LV) if abs(p[1] - (ZN + COL_S)) < 1.2],
+    key=lambda p: p[0]
+)
+_i = max(1, int(0.72 * (len(_north_cols) - 1)))
+BUCKLED_XZ = [_north_cols[_i - 1], _north_cols[_i]]
+print("buckled columns (probable):", BUCKLED_XZ)
 
 def build_building(b, damaged=True):
     out = {"sag": [], "buckled": [], "hazard": None, "sensors": []}
-    b.box("Ground","ground", 0,0, -0.6, LOT_W+44, 0.6, LOT_D+44)
+    b.box("Ground","ground", 0,0, -0.6, SOUTH_W+44, 0.6, LOT_D+44)
     add_streets(b)
     # slabs
     for lv in range(NFLOORS+1):
         y = lv*FH
         in_fail = damaged and FAIL_LO <= lv <= FAIL_HI
         dy = -0.9*math.sin(math.pi*(lv-FAIL_LO)/(FAIL_HI-FAIL_LO+1)) if in_fail else 0.0
-        for j,(cx,cz,sx,sz) in enumerate(footprint(min(lv, NFLOORS-1))):
+        for j,(cx,cz,sx,sz) in enumerate(footprint_strips(min(lv, NFLOORS-1))):
             nid = b.box(f"Slab_L{lv}_{j}", "sagslab" if in_fail else "slab",
                         cx, cz, y+dy, sx, SLAB_T, sz)
             if in_fail: out["sag"].append((nid, cx, cz, y, dy))
@@ -218,22 +244,26 @@ def build_building(b, damaged=True):
                 out["buckled"] += [n1, n2]
             else:
                 b.box(f"Col_{x}_{z}_L{lv}", "steel", x, z, y, COL_S, FH, COL_S)
-    # core (in the east wing, runs full height)
-    b.box("Core","core", (WING_X0+X1)/2, -12, 0, 16, H, 8)
+    # core (approximate central-east service core)
+    b.box("Core","core", XE - 15, (ZN + ZS) / 2, 0, 15, H, 8)
     # curtain wall per tier
     t = 0.12; off = 0.55
     for ti,(lv0,lv1) in enumerate([(0,SB1_LV),(SB1_LV,SB2_LV),(SB2_LV,NFLOORS)]):
         y0, hh = lv0*FH, (lv1-lv0)*FH
-        zs = TIER_ZS[ti]
-        b.box(f"Glass_S{ti}","glass", (X0+X1)/2, zs+off, y0, LOT_W+1, hh, t)
-        b.box(f"Glass_E{ti}","glass", X1+off, (ZN+zs)/2, y0, t, hh, zs-ZN+1)
-        b.box(f"Glass_W{ti}","glass", X0-off, (Z_SPLIT+zs)/2, y0, t, hh, zs-Z_SPLIT+1)
-        b.box(f"Glass_N{ti}","glass", (WING_X0+X1)/2, ZN-off, y0, WING_W+1, hh, t)
-        b.box(f"Glass_WW{ti}","glass", WING_X0-off, (ZN+Z_SPLIT)/2, y0, t, hh, Z_SPLIT-ZN+1)
-        b.box(f"Glass_NB{ti}","glass", (X0+WING_X0)/2, Z_SPLIT-off, y0, WING_X0-X0+1, hh, t)
+        zs = south_z(lv0)
+        xw_s = west_x_at(zs)
+        xw_n = west_x_at(ZN)
+        b.box(f"Glass_S{ti}","glass", (xw_s+XE)/2, zs+off, y0, (XE-xw_s)+1, hh, t)
+        b.box(f"Glass_E{ti}","glass", XE+off, (ZN+zs)/2, y0, t, hh, zs-ZN+1)
+        b.box(f"Glass_N{ti}","glass", (xw_n+XE)/2, ZN-off, y0, (XE-xw_n)+1, hh, t)
+        west_len = math.hypot((xw_s - xw_n), (zs - ZN))
+        west_ang = math.degrees(math.atan2((xw_s - xw_n), (zs - ZN)))
+        b.box(f"Glass_W{ti}","glass", (xw_s+xw_n)/2 - 0.15, (zs+ZN)/2, y0,
+              t, hh, west_len + 1, rot=quat_y(west_ang))
     if damaged:
-        out["hazard"] = b.box("HazardZone","hazard", 0, TIER_ZS[2]/2-4,
-                              FAIL_LO*FH-1.5, LOT_W+8, (FAIL_HI-FAIL_LO)*FH+4, LOT_D-12)
+        hz_x = (BUCKLED_XZ[0][0] + BUCKLED_XZ[1][0]) / 2
+        out["hazard"] = b.box("HazardZone","hazard", hz_x, ZN + 4.5,
+                              FAIL_LO*FH-1.5, 30, (FAIL_HI-FAIL_LO)*FH+4, 18)
     return out
 
 # ---------------- glTF assembly ----------------
@@ -359,7 +389,7 @@ anims = []
 BW, BH = 60, 16.4
 for i,(title,lines) in enumerate(STEPS):
     png = render_banner(i+1, title, lines)
-    nid = b2.banner(f"Banner{i+1}", png, (WING_X0+X1)/2, H+18, ZN-2, BW, BH, face_north=True)
+    nid = b2.banner(f"Banner{i+1}", png, (west_x_at(ZN)+XE)/2, H+18, ZN-2, BW, BH, face_north=True)
     t0, t1 = st(i), st(i+1)
     # visible only during its window: keys at 0(off), t0(on), t1(off)
     kt = [0.0, t0, t1] ; kv = [[BW*.001,BH*.001,1],[BW,BH,1],[BW*.001,BH*.001,1]]

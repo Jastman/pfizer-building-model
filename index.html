@@ -10,13 +10,13 @@
   button { background:#2d323a; color:#eee; border:1px solid #444; border-radius:6px; padding:6px 14px; cursor:pointer; }
   button.active { background:#0a5cc2; border-color:#0a5cc2; }
   model-viewer { flex:1; width:100%; }
-  .legend { padding:8px 16px; background:#1a1d21; font-size:13px; display:flex; gap:18px; flex-wrap:wrap; }
+  .legend { padding:8px 16px; background:#1a1d21; font-size:12px; display:flex; gap:18px; flex-wrap:wrap; }
   .sw { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
   #steppanel { display:none; padding:10px 16px; background:#1e2126; border-top:1px solid #333; }
   #stepbtns { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
-  #stepbtns button { padding:4px 10px; font-size:13px; }
-  #steptitle { font-weight:700; font-size:16px; color:#f2cc14; }
-  #steptext { font-size:13.5px; color:#c8ccd2; margin-top:3px; }
+  #stepbtns button { padding:4px 10px; font-size:12px; }
+  #steptitle { font-weight:700; font-size:24px; color:#f2cc14; }
+  #steptext { font-size:15px; color:#c8ccd2; margin-top:3px; }
   #bar { height:4px; background:#333; border-radius:2px; margin-top:8px; }
   #fill { height:100%; width:0; background:#0a5cc2; border-radius:2px; }
 </style>
@@ -38,6 +38,7 @@
   <div id="bar"><div id="fill"></div></div>
 </div>
 <div class="legend">
+  <span><span class="sw" style="background:#8a8f99"></span>Massing: 225' (42nd) / 125' (43rd), 409' high</span>
   <span><span class="sw" style="background:#d31410"></span>Buckled columns (21st fl)</span>
   <span><span class="sw" style="background:#eb731a"></span>Sagging slabs (fl 21–26)</span>
   <span><span class="sw" style="background:rgba(255,26,13,.35)"></span>Hazard zone</span>
@@ -50,7 +51,7 @@ const STEPS = [
   {t0:0,  t1:8,  title:"Step 1 — Assess & monitor",
    text:"Structural engineers survey the damage. Tilt and vibration sensors (cyan) are installed on floors 20–26. A street-level frozen zone keeps the public clear while movement is characterized."},
   {t0:8,  t1:16, title:"Step 2 — Erect emergency shoring",
-   text:"Shoring posts and emergency truss X-braces (yellow) are installed on floors 18–21, flanking the two buckled columns on the north (43rd St) side, creating an alternate load path that arrests further movement."},
+   text:"Shoring posts and emergency truss X-braces (yellow) are installed on floors 18–21, flanking the two buckled columns on the north (43rd St) side. Exact bay is not publicly disclosed; model uses the most probable localized north-façade section from available footage/reporting."},
   {t0:16, t1:24, title:"Step 3 — Hydraulic re-leveling",
    text:"Hydraulic jacks in the shoring slowly push the sagging floors 21–26 back toward level in small, monitored increments under staged loading."},
   {t0:24, t1:32, title:"Step 4 — Remove buckled columns",
